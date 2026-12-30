@@ -109,6 +109,22 @@ jobs:
         working-directory: apps/web
         run: pnpm install --frozen-lockfile
 
+      # The client's type declarations and tests import the generated wasm
+      # packages (gitignored), so build them before checking the client.
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.merge.outputs.conflict == 'false'
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: taiki-e/install-action@v2
+        if: steps.merge.outputs.conflict == 'false'
+        with:
+          tool: wasm-pack
+
+      - name: Build the browser engine
+        if: steps.merge.outputs.conflict == 'false'
+        run: make wasm
+
       - name: Typecheck client
         if: steps.merge.outputs.conflict == 'false'
         working-directory: apps/web
@@ -118,9 +134,6 @@ jobs:
         if: steps.merge.outputs.conflict == 'false'
         working-directory: apps/web
         run: pnpm exec vitest run
-
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.merge.outputs.conflict == 'false'
 
       - name: Check the Rust workspace
         if: steps.merge.outputs.conflict == 'false'
