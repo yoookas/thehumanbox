@@ -26,6 +26,8 @@ const EVENT_TONE: Record<string, FeedTone> = {
   war_declared: 'bad',
   outbreak: 'bad',
   meteor: 'bad',
+  earthquake: 'bad',
+  omen: 'warn',
   eruption: 'bad',
   building_ruined: 'warn',
   drought: 'warn',
@@ -40,6 +42,7 @@ const EVENT_TONE: Record<string, FeedTone> = {
   era_branch: 'news',
   milestone: 'good',
   trade_route: 'good',
+  insight: 'good',
 }
 
 export const EVENT_SPRITE: Record<string, string> = {
@@ -50,7 +53,10 @@ export const EVENT_SPRITE: Record<string, string> = {
   disease_death: '🦠',
   building_ruined: '🔨',
   meteor: '☄️',
+  earthquake: '⚠️',
+  omen: '👁️',
   era: '💡',
+  insight: '💡',
   era_advance: '💡',
   era_branch: '🧭',
   smite: '⚡',

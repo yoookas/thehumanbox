@@ -505,7 +505,8 @@
       "skill": "技能",
       "specialty": "専門",
       "trauma": "心の傷",
-      "witnessed": "目撃"
+      "witnessed": "目撃",
+      "insight": "気づき"
     }
   },
   "conversations": {
@@ -825,6 +826,9 @@
     "title": "新しい世界を始めますか？",
     "body": "この静かな世界は復元用の保存データとして残ります。",
     "confirm": "新しく始める"
+  },
+  "sameLand": {
+    "title": "この土地でやり直しますか？"
   },
   "worldNotice": {
     "crashedTitle": "世界が止まりました",

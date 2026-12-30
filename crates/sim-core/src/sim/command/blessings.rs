@@ -1,6 +1,18 @@
 use super::*;
 use crate::math::DetMath;
 
+/// Natural spans run from about 9,000 to 26,000 ticks; the blessing stops
+/// lengthening anyone past a span no natural birth reaches.
+const LONGEST_LIFE: u32 = 24_000;
+
+fn long_life_reach(radius: f32) -> f32 {
+    if radius <= 0.0 {
+        4.0
+    } else {
+        radius.min(MAX_BRUSH_REACH)
+    }
+}
+
 impl Simulation {
     pub(super) fn cmd_heal(&mut self, x: f32, y: f32, radius: f32) -> bool {
         let r = if radius <= 0.0 {
@@ -23,7 +35,7 @@ impl Simulation {
                 o.health = 1.0;
                 o.energy = 1.0;
                 o.hydration = 1.0;
-                o.sickness.set_infection(0.0);
+                o.sickness.clear();
                 healed += 1;
             }
         }
@@ -47,23 +59,38 @@ impl Simulation {
         healed > 0
     }
 
-    /// Long life: the gods lengthen the days of everyone in the radius. Each
-    /// blessing adds to the span allotted, up to a ceiling, and the people
-    /// feel it in their hope.
+    /// Whose tribe a long-life blessing is for: the nearest person in reach with days left to gain.
+    pub(super) fn long_life_heir(&self, x: f32, y: f32, radius: f32) -> Option<usize> {
+        let r = long_life_reach(radius);
+        self.organisms
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.alive && o.max_age < LONGEST_LIFE)
+            .map(|(i, o)| (i, (o.x - x).det_hypot(o.y - y)))
+            .filter(|&(_, d)| d <= r)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    /// Long life: the gods lengthen the days of one tribe's people in the
+    /// radius, the tribe that pays for it with its faith. Each blessing adds
+    /// to the span allotted, up to a ceiling, and the people feel it in
+    /// their hope.
     pub(super) fn cmd_long_life(&mut self, x: f32, y: f32, radius: f32) -> bool {
         const GAIN: u32 = 900;
-        // Natural spans run from about 9,000 to 26,000 ticks; the blessing stops
-        // lengthening anyone past a span no natural birth reaches.
-        const CEILING: u32 = 24_000;
-        let r = if radius <= 0.0 {
-            4.0
-        } else {
-            radius.min(MAX_BRUSH_REACH)
+        let Some(heir) = self.long_life_heir(x, y, radius) else {
+            return false;
         };
+        let lineage = self.organisms[heir].lineage_id;
+        let r = long_life_reach(radius);
         let mut blessed = 0;
         for o in self.organisms.iter_mut() {
-            if o.alive && (o.x - x).det_hypot(o.y - y) <= r && o.max_age < CEILING {
-                o.max_age = (o.max_age + GAIN).min(CEILING);
+            if o.alive
+                && o.lineage_id == lineage
+                && (o.x - x).det_hypot(o.y - y) <= r
+                && o.max_age < LONGEST_LIFE
+            {
+                o.max_age = (o.max_age + GAIN).min(LONGEST_LIFE);
                 o.hope = (o.hope + 0.2).min(1.0);
                 o.think("the gods have given us more days", self.tick_count);
                 blessed += 1;
@@ -173,7 +200,7 @@ impl Simulation {
                 o.health = 1.0;
                 o.energy = 1.0;
                 o.hydration = 1.0;
-                o.sickness.set_infection(0.0);
+                o.sickness.clear();
                 o.hope = (o.hope + 0.35).min(1.0);
                 o.comfort = (o.comfort + 0.25).min(1.0);
                 o.joy_ticks = o.joy_ticks.saturating_add(600).min(1_200);
@@ -435,11 +462,18 @@ impl Simulation {
             if self.organisms[i].sex != Sex::Female || self.organisms[i].partner_id.is_some() {
                 continue;
             }
-            let lineage = self.organisms[i].lineage_id;
-            let Some(&j) = in_range.iter().find(|&&j| {
+            let woman = &self.organisms[i];
+            let mut single = in_range.iter().filter(|&&j| {
                 let o = &self.organisms[j];
-                o.sex == Sex::Male && o.partner_id.is_none() && o.lineage_id == lineage
-            }) else {
+                o.sex == Sex::Male
+                    && o.partner_id.is_none()
+                    && !crate::sim::people::lessons::close_kin(woman, o)
+            });
+            // Their own people first; someone from another tribe rather than nobody.
+            let own = single
+                .clone()
+                .find(|&&j| self.organisms[j].lineage_id == woman.lineage_id);
+            let Some(&j) = own.or_else(|| single.next()) else {
                 continue;
             };
             let (a, b) = (self.organisms[i].id, self.organisms[j].id);

@@ -59,9 +59,9 @@ of `Simulation`: `sim.war`, `sim.economy`.
 | `farming/` | fields, stores, livestock |
 | `transport/` | roads, bridges, rail, boats |
 | `war/` | battles, treaties, diplomacy |
-| `nature/` | seasons, weather, disasters, water, the event log |
+| `nature/` | seasons, weather, disasters and the signs before them (`omens.rs`), water, the event log |
 | `wildlife/` | animals and carcasses |
-| `divine/` | prayers, blessings, goals, perils |
+| `divine/` | prayers, blessings, goals, perils, what miracles cost (`favours.rs`), the gifts of a new age (`boons.rs`) |
 
 What every domain needs stays directly on `Simulation`: the grid, physics, people, tick count, random
 numbers, events, history and headlines.
@@ -250,7 +250,11 @@ less harm per tick.
    water, infection and hazards. Its slowly learned values seed choices in
    similar situations; positive transferred scores retain the local novelty
    bonus but have a capped advantage, while negative scores discourage risks.
-   An exact learned value takes precedence. These rows use
+   An exact learned value takes precedence. The first time something is done in
+   an exact situation, its value starts from the grouped row rather than from
+   nothing; a surprising outcome teaches up to twice as much as an expected
+   one; and the value of what comes next is read from the grouped row, or the
+   tribe's customs, when the exact next situation is new. These rows use
    the existing Q-table persistence and inheritance, so this is deliberately
    limited generalization rather than a neural network or learned world model.
    Each tribe also keeps **customs** (`sim/tribes/customs.rs`): one shared
@@ -262,6 +266,30 @@ less harm per tick.
    gathers all of them and outlives its members. A band that splits off
    takes a copy, and a tribe that dies out takes its customs with it. Customs
    are saved with the world.
+   **Insights** (`organism/insight.rs`) are what a person has worked out, in a
+   form that can be told: under this need, that kind of thing helps; at this
+   hour, in this weather or season, that work goes well. An idea about a
+   need is kept only for things that could bear on it (`Doing::bears_on`), and
+   judged against how that need usually goes for them, so danger is not blamed
+   on whatever they were doing. Each idea counts its
+   evidence and becomes *known* only once there is enough of it, and is given
+   up when experience turns against it. A known idea leans choices, narrows
+   random trying and weighs heavily in choosing the day's work
+   (`people/daily_work.rs`). People gain ideas by trying, by watching the
+   people beside them, by going over the day's biggest surprises at night, by
+   being shown, and from parents and partners at the day's end, which is how a
+   discovery outlives whoever made it (`organism_tick/insights.rs`).
+   What there is to find out about work is set per world by its seed
+   (`world_ways.rs`): the hour or the rain, and the season, shift the
+   odds of a try up and down by equal amounts, so ignorance costs nothing and
+   knowledge pays. Credit is shared Rescorla-Wagner style: each circumstance
+   learns only from what the others present do not already explain. The headless
+   report's LEARNING section prints how many beliefs are true by generation and
+   how well people time their work (0 is chance).
+   Who someone is weighs in too: their sign and born nature lean their traits
+   once, at birth, and their body and degrees shift the odds of a try
+   (`organism/attributes.rs`). The card says what each word does
+   (`apps/web/src/game/model/knacks.ts`, tested against the simulation's tables).
    Perception also distinguishes injured from healthy people, while healthy
    infection codes retain the old key format. Health lost during the person's
    own turn contributes a negative learning signal; modest recovery has a
@@ -349,8 +377,8 @@ the app publish `window.__thbBench` so the script can place the camera at an exa
 | add a building kind | `BuildingKind` in `sim/settlements/buildings/` (`kind.rs` lists it; `profile.rs` has footprint, function and era, `costs.rs` the material bill), then its sprite in `apps/web/src/game/render/building-sprites.ts` / `buildings2d.ts` |
 | add a tile | `Tile` in `world/tiles.rs` (`from_i8`, `walkable`), grid rules in `world/grid`, palette in the web renderer |
 | add a discovery or technology | `sim/knowledge/tech_tree/` (a node goes in the table module for its era span; table order feeds the discovery rolls), `tech_progress.rs`; era specs list the discoveries that open an era |
-| add a world event or disaster | `sim/nature/world_events/` (weather, disasters, evolution, the event log); player-triggered ones in `sim/command/` |
-| add a god power | `sim/command/` (`blessings`, `disasters`, `creation`, `tribes`), then the toolbar in `apps/web/src/ui/toolbar` |
+| add a world event or disaster | `sim/nature/world_events/` (weather, disasters, evolution, the event log); one that should be foretold is an `OmenKind` in `sim/nature/omens.rs`, struck or averted in `sim/omens.rs`; player-triggered ones in `sim/command/` |
+| add a god power | `sim/command/` (`blessings`, `disasters`, `creation`, `tribes`), a price in `sim/divine/favours.rs` if it should cost faith, then the toolbar in `apps/web/src/ui/toolbar` |
 | add a server route | `apps/server/src/routes.rs`, wired in `router.rs` |
 | add a UI panel or modal | `apps/web/src/ui/panels` or `ui/modals`; lazy-load rarely used ones |
 | draw something new on the map | a sprite layer or driver under `apps/web/src/game/render/cf/` (see [The world view](#the-world-view)), registered in `CfWorld`; the 2D fallback in `render/layers/` only draws the ground, buildings, animals and people |

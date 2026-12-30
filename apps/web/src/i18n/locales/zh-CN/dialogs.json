@@ -505,7 +505,8 @@
       "skill": "技能",
       "specialty": "专长",
       "trauma": "创伤",
-      "witnessed": "目睹"
+      "witnessed": "目睹",
+      "insight": "领悟"
     }
   },
   "conversations": {
@@ -825,6 +826,9 @@
     "title": "开始新世界？",
     "body": "这个安静的世界将保存在恢复存档中。",
     "confirm": "开始新世界"
+  },
+  "sameLand": {
+    "title": "在这片土地上重新开始？"
   },
   "worldNotice": {
     "crashedTitle": "世界停止了",

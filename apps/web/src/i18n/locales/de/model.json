@@ -225,14 +225,14 @@
     },
     "goldenAge": {
       "title": "Goldenes Zeitalter",
-      "detail": "Klarer Himmel, reichlich Nahrung und warme Sonne über der Mitte, und zwei Familien gründen ihre Stämme auf gutem Boden."
+      "detail": "Zwei Familien gründen ihre Stämme auf gutem Boden, unter klarem Himmel und warmer Sonne, mit reichlich Nahrung um sie herum."
     },
     "tribalWar": {
       "title": "Stammeskrieg",
-      "detail": "Zwei Familien gründen rivalisierende Stämme auf beiden Seiten des Landes, und die Götter setzen sie in den Krieg."
+      "detail": "Zwei rivalisierende Stämme siedeln auf beiden Seiten des Landes, und die Götter stürzen sie in den Krieg."
     },
     "islandSurvival": {
-      "title": "Überleben auf der Insel",
+      "title": "Sechs in der Wildnis",
       "detail": "Eine Gruppe von sechs Menschen beginnt in der Mitte, mit Hirschen und Hasen in der Nähe und Regen zum Trinken."
     },
     "iceAge": {
@@ -1489,6 +1489,7 @@
   },
   "pause": {
     "brink": "{names} am Abgrund",
+    "omen": "eine Katastrophe naht",
     "era": "{names} trat in eine neue Epoche ein",
     "worldEra": "in der Welt hat eine neue Epoche begonnen",
     "warBy": "{names} zog in den Krieg",
