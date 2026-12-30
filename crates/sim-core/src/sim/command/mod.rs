@@ -1,4 +1,5 @@
 use crate::organism::animal::{Animal, AnimalKind};
+use crate::sim::divine::prayers::PrayerKind;
 use crate::sim::nature::world_events::push_event;
 use crate::sim::simulation::Simulation;
 use crate::world::grid::{WorldGrid, HEIGHT, WIDTH};
@@ -9,6 +10,15 @@ use serde::Deserialize;
 pub(crate) const MAX_BRUSH_RADIUS: i32 = 64;
 
 pub(crate) const MAX_BRUSH_REACH: f32 = MAX_BRUSH_RADIUS as f32;
+
+/// How far these disasters reach at most. The brush preview shows the same (`reach` in the web client's
+/// `builtin-actions.json`), so nothing outside the ring the player saw is hit.
+pub(crate) const FLOOD_MAX_REACH: i32 = 20;
+pub(crate) const COLD_MAX_REACH: i32 = 24;
+pub(crate) const BLIGHT_MAX_REACH: i32 = 24;
+pub(crate) const FRENZY_MAX_REACH: f32 = 24.0;
+pub(crate) const POISON_MAX_REACH: f32 = 32.0;
+pub(crate) const STARFALL_MAX_REACH: f32 = 40.0;
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -379,6 +389,9 @@ pub enum Command {
     War {
         x: f32,
         y: f32,
+        /// A point near the tribe it should fight; without it, the next nearest one.
+        #[serde(default)]
+        foe: Option<[f32; 2]>,
     },
     /// Make the two tribes nearest the point friends.
     Peace {
@@ -627,6 +640,11 @@ pub enum Command {
     Composite {
         steps: Vec<Command>,
     },
+    /// Gives a tribe that entered a new age one of the gifts it was offered (see `divine::boons`).
+    ChooseGift {
+        lineage: String,
+        gift: String,
+    },
     SetWorldMods {
         #[serde(default)]
         mods: Vec<world_mods::WorldMod>,
@@ -735,11 +753,25 @@ type PrayerAnswer = (
     Option<(f32, f32)>,
 );
 
+/// Whether a placed building gives people a home.
+fn shelters(kind: &str) -> bool {
+    use crate::sim::settlements::buildings::BuildingFunction;
+    place::kind_named(kind).is_some_and(|k| k.function() == BuildingFunction::Housing)
+}
+
 fn prayer_answers(cmd: &Command) -> Option<PrayerAnswer> {
     use crate::sim::divine::prayers::PrayerKind::*;
     let at = |x: f32, y: f32| Some((x, y));
     Some(match cmd {
         Command::Spawn { x, y, .. } | Command::Love { x, y, .. } => (&[Children], at(*x, *y)),
+        // Healing one person answers the prayer of whoever stands there.
+        Command::HealOne { x, y, .. } | Command::CureTribe { x, y } => (&[Sickness], at(*x, *y)),
+        Command::Gift { x, y, what, .. } | Command::TribeGift { x, y, what, .. } if what == "food" => {
+            (&[Hunger], at(*x, *y))
+        }
+        Command::RainPatch { x, y, .. } => (&[Rain, Thirst, Fire], at(*x, *y)),
+        Command::TeachNearby { x, y, .. } => (&[Knowledge], at(*x, *y)),
+        Command::PlaceBuilding { x, y, kind } if shelters(kind) => (&[Shelter], at(*x as f32, *y as f32)),
         Command::Heal { x, y, .. } | Command::Bless { x, y, .. } => (&[Sickness, Hunger, Thirst], at(*x, *y)),
         Command::Cure { x, y, .. } => (&[Sickness], at(*x, *y)),
         Command::Inspire { x, y, .. } => (&[Knowledge], at(*x, *y)),
@@ -765,7 +797,9 @@ fn prayer_answers(cmd: &Command) -> Option<PrayerAnswer> {
         | Command::Banish { x, y, .. }
         | Command::Thunder { x, y, .. }
         | Command::Arm { x, y, .. } => (&[Danger], at(*x, *y)),
-        Command::Weather { kind } if kind == "rain" || kind == "storm" => (&[Rain, Thirst, Fire], None),
+        Command::Weather { kind } if matches!(kind.as_str(), "rain" | "storm" | "monsoon") => {
+            (&[Rain, Thirst, Fire], None)
+        }
         Command::Douse { x, y, .. } => (&[Fire], at(*x as f32, *y as f32)),
         Command::Drought { active: false } => (&[Rain], None),
         _ => return None,
@@ -827,7 +861,7 @@ mod terraform;
 #[cfg(test)]
 mod terraform_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tornado_tests;
 mod tribe_care;
@@ -863,6 +897,19 @@ impl Simulation {
     pub fn apply_command_reported(&mut self, cmd: Command) -> outcome::CommandOutcome {
         let answers = prayer_answers(&cmd);
         self.divine.take_report();
+        let price = self.price_of(&cmd);
+        if let Some((lineage, cost)) = &price {
+            let faith = self.faith_of(lineage);
+            if faith < *cost {
+                return outcome::CommandOutcome {
+                    code: "little_faith",
+                    count: faith.max(0) as u32,
+                    tribe: Some(self.tribe_name(lineage)),
+                    faith: *cost as u32,
+                    ..outcome::CommandOutcome::failed()
+                };
+            }
+        }
         let disaster = self.disaster_before(&cmd);
         let applied = self.apply_command_inner(cmd);
         if let (true, Some((x, y))) = (applied, answers.as_ref().and_then(|(_, at)| *at)) {
@@ -881,6 +928,12 @@ impl Simulation {
         if applied {
             if let Some((kinds, at)) = answers {
                 self.answer_prayers(kinds, at);
+                if let (true, Some((x, y))) = (kinds.contains(&PrayerKind::Sickness), at) {
+                    self.cleanse_omens(x, y);
+                }
+            }
+            if let Some((lineage, cost)) = &price {
+                self.spend_faith(lineage, *cost);
             }
         }
         let report = self.divine.take_report().unwrap_or(outcome::Report {
@@ -890,6 +943,7 @@ impl Simulation {
             buildings: 0,
             tribe: None,
             homes: false,
+            faith: 0,
         });
         outcome::CommandOutcome {
             applied,
@@ -899,7 +953,35 @@ impl Simulation {
             buildings: report.buildings,
             tribe: report.tribe,
             homes: report.homes,
+            faith: match &price {
+                Some((_, cost)) if applied => *cost as u32,
+                _ => report.faith,
+            },
         }
+    }
+
+    /// The tribe that pays for a miracle and how much faith it costs. None for the powers that are free, and
+    /// when there is nobody to work it on, which the power itself then says.
+    fn price_of(&self, cmd: &Command) -> Option<(String, i32)> {
+        let cost = crate::sim::divine::favours::cost(cmd.id());
+        if cost == 0 {
+            return None;
+        }
+        let lineage = match cmd {
+            Command::Teach { lineage } => lineage.clone(),
+            Command::Revive { x, y } => self.organisms[self.fallen_near(*x, *y)?].lineage_id.to_string(),
+            Command::LongLife { x, y, radius } => self.organisms[self.long_life_heir(*x, *y, *radius)?]
+                .lineage_id
+                .to_string(),
+            Command::Talent { x, y, radius } => self.organisms[self.talent_heir(*x, *y, *radius)?]
+                .lineage_id
+                .to_string(),
+            Command::Guardian { x, y } => self.organisms[self.nearest_in_reach(*x, *y, 0.0)?]
+                .lineage_id
+                .to_string(),
+            _ => return None,
+        };
+        (!lineage.is_empty()).then_some((lineage, cost))
     }
 
     fn apply_command_inner(&mut self, cmd: Command) -> bool {

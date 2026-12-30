@@ -85,7 +85,7 @@ registry! {
     "sunshine" => Sunshine { x, y, radius } => cmd_sunshine(x, y, radius);
     "inspire" => Inspire { x, y, radius } => cmd_inspire(x, y, radius);
     "earthquake" => Earthquake { x, y, radius } => cmd_earthquake(x, y, radius);
-    "war" => War { x, y } => cmd_war(x, y);
+    "war" => War { x, y, foe } => cmd_war(x, y, foe);
     "peace" => Peace { x, y } => cmd_peace(x, y);
     "meteor" => Meteor { x, y, radius } => cmd_meteor(x, y, radius);
     "harvest" => Harvest { x, y, radius } => cmd_harvest(x, y, radius);
@@ -123,6 +123,7 @@ registry! {
     "wildfire" => Wildfire { x, y, radius } => cmd_wildfire(x, y, radius);
     "guide" => Guide { lineage, strategy, duration_ticks } => cmd_guide(lineage, strategy, duration_ticks);
     "composite" => Composite { steps } => cmd_composite(steps);
+    "choose_gift" => ChooseGift { lineage, gift } => choose_boon_named(lineage, gift);
     "set_difficulty" => SetDifficulty { level } => cmd_set_difficulty(level);
     "outbreak" => Outbreak { count, x, y, radius } => cmd_outbreak_any(count, x, y, radius);
 }
@@ -136,6 +137,10 @@ pub fn lookup(name: &str) -> Option<&'static CommandSpec> {
 }
 
 impl Simulation {
+    fn choose_boon_named(&mut self, lineage: String, gift: String) -> bool {
+        self.choose_boon(&lineage, &gift)
+    }
+
     fn cmd_set_difficulty(&mut self, level: String) -> bool {
         match crate::sim::divine::goals::Difficulty::parse(&level) {
             Some(d) => {

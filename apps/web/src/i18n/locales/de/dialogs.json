@@ -517,7 +517,8 @@
       "skill": "Fertigkeit",
       "specialty": "Fachgebiet",
       "trauma": "Trauma",
-      "witnessed": "miterlebt"
+      "witnessed": "miterlebt",
+      "insight": "Erkenntnis"
     }
   },
   "conversations": {
@@ -849,6 +850,9 @@
     "title": "Neue Welt starten?",
     "body": "Diese stille Welt wird in Wiederherstellungsständen aufbewahrt.",
     "confirm": "neu starten"
+  },
+  "sameLand": {
+    "title": "Dieses Land neu beginnen?"
   },
   "worldNotice": {
     "crashedTitle": "Die Welt ist stehen geblieben",

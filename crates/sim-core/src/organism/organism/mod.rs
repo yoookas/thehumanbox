@@ -31,6 +31,7 @@ mod tests;
 pub use basics::*;
 use helpers::*;
 pub use json::*;
+pub(crate) use mood::LOW_SPIRITS;
 pub use records::*;
 
 pub struct Organism {
@@ -76,6 +77,8 @@ pub struct Organism {
     pub q_table: FxHashMap<String, QRow>,
     /// Recent state/action pairs for short-horizon temporal credit assignment.
     pub learning_trace: Vec<(String, u16)>,
+    /// What they have worked out, been shown or slept on (see `organism::insight`).
+    pub insights: crate::organism::insight::Insights,
 
     pub last_reproduced: u64,
     pub conflict: crate::sim::war::Conflict,
@@ -137,6 +140,8 @@ pub struct Organism {
     pub guardian_id: Option<String>,
     pub sleep_debt: f32,
     pub water_ticks: u32,
+    /// The gods' gifts to their tribe (see `divine::boons`). Carried afresh from the tribe; not saved.
+    pub boons: crate::sim::divine::boons::Boons,
     /// What last hurt this person, and when: a death is told by its true
     /// cause instead of every wound counting as combat. Runtime only.
     pub last_harm: Option<(Harm, u64)>,
@@ -256,6 +261,7 @@ impl Organism {
             thought_history: VecDeque::new(),
             q_table: FxHashMap::default(),
             learning_trace: Vec::new(),
+            insights: Default::default(),
             last_reproduced: 0,
             conflict: Default::default(),
             org_trust: BTreeMap::new(),
@@ -299,6 +305,7 @@ impl Organism {
             guardian_id: None,
             sleep_debt: 0.0,
             water_ticks: 0,
+            boons: Default::default(),
             last_harm: None,
             area_ticks: 0,
             last_area_cell: (x as i32, y as i32),

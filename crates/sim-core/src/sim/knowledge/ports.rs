@@ -49,6 +49,8 @@ pub(crate) enum SiteKind {
 pub(crate) trait Site {
     fn operational(&self) -> bool;
     fn kind(&self) -> SiteKind;
+    /// Whether it makes electricity.
+    fn makes_power(&self) -> bool;
     fn owner(&self) -> Option<&str>;
     fn position(&self) -> (i32, i32);
 }
@@ -66,6 +68,8 @@ pub(crate) trait Learner {
     fn tribe(&self) -> Sym;
     fn name(&self) -> &str;
     fn curiosity(&self) -> f32;
+    /// How much more their people get out of study, against 1 for most.
+    fn studious(&self) -> f32;
     fn specialty(&self) -> Option<&str>;
     fn wealth(&self) -> u32;
     fn level(&self, skill: Skill) -> f32;

@@ -505,7 +505,8 @@
       "skill": "beceri",
       "specialty": "uzmanlık",
       "trauma": "travma",
-      "witnessed": "tanık olundu"
+      "witnessed": "tanık olundu",
+      "insight": "kavrayış"
     }
   },
   "conversations": {
@@ -825,6 +826,9 @@
     "title": "Yeni bir dünya başlatılsın mı?",
     "body": "Bu sessiz dünya kurtarma kayıtlarında saklanır.",
     "confirm": "yeni başlat"
+  },
+  "sameLand": {
+    "title": "Bu toprakta yeniden başlansın mı?"
   },
   "worldNotice": {
     "crashedTitle": "Dünya durdu",

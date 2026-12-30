@@ -5,7 +5,7 @@ import { useUIStore } from '../../state/store'
 import { trackEvent } from '../../shared/observability'
 import { popHistory, tribeSeries } from '../../state/worldStore'
 import { sparklinePoints, trend } from '../../game/model/pop-history'
-import type { PrayerInfo, TribeUnrest, WorldState } from '../../shared/types'
+import type { GiftName, PrayerInfo, TribeUnrest, WorldState } from '../../shared/types'
 import { lineageColor } from '../../shared/constants'
 import { PRAYER_KINDS, prayerPleaText } from '../../game/model/prayers'
 import { lossLine, PERIL_HELP, perilOf, remainingLine, tribeHome } from '../../game/model/tribe-peril'
@@ -20,8 +20,10 @@ import { crimeLineOf } from '../../game/model/crime'
 import { generationLine, generationsOf } from '../../game/model/generations'
 import { familyLineText, familyLines } from '../../game/model/family-lines'
 import { eldestByLineage, eldestLine } from '../../game/model/tribe-eldest'
+import { insightLine } from '../../game/model/insights'
 import { customLines } from '../../game/model/tribe-customs'
 import { ToolSprite } from '../toolbar/ToolSprite'
+import { TribeGifts } from './TribeGifts'
 import { TribeHistory } from './TribeHistory'
 import { TribeTimeline } from './TribeTimeline'
 import { TribeReasoning } from './TribeReasoning'
@@ -41,7 +43,9 @@ interface Props {
   /** Give the tribe a name of the player's choosing. */
   onRename: (lineage: string, name: string) => Promise<boolean>
   /** Teach the tribe the next secret it lacks. */
-  onTeach: (lineage: string) => Promise<boolean> | void
+  onTeach: (lineage: string) => Promise<string> | void
+  /** Give the tribe one of the gifts its new age offers. */
+  onGift: (lineage: string, gift: GiftName) => Promise<boolean>
 }
 
 const NOTE_MS = 5_000
@@ -68,12 +72,15 @@ function useCardNote(): [string | null, (text: string) => void] {
 
 function NextAgeActions({
   canTeach,
+  teachCost,
   onInspire,
   onTeach,
 }: {
   canTeach: boolean
+  /** Faith it takes; 0 when it is free. */
+  teachCost: number
   onInspire: () => Promise<string | null> | void
-  onTeach: () => Promise<boolean> | void
+  onTeach: () => Promise<string> | void
 }) {
   const [note, show] = useCardNote()
   return (
@@ -93,14 +100,18 @@ function NextAgeActions({
           <button
             type="button"
             className="tribe-inspire"
-            title={t('panels.tribe.teachTitle')}
+            title={[
+              t('panels.tribe.teachTitle'),
+              teachCost ? t('dock.how.costsFaith', { faith: teachCost }) : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             onClick={() => {
-              void onTeach()?.then((taught) =>
-                show(taught ? t('header.sandbox.taughtSecret') : t('header.sandbox.cannotTeach')),
-              )
+              void onTeach()?.then(show)
             }}
           >
             ✎ {t('panels.tribe.teach')}
+            {teachCost > 0 && ` · ✧${formatNumber(teachCost)}`}
           </button>
         )}
       </span>
@@ -317,7 +328,7 @@ const CRAFT_KEYS: Record<string, MessageKey> = {
  * gods, and what they are praying for. Appears when a tribe is focused from
  * the tribe list or the territory map.
  */
-export function TribeCard({ world, onAnswer, onTool, onRename, onTeach }: Props) {
+export function TribeCard({ world, onAnswer, onTool, onRename, onTeach, onGift }: Props) {
   const focus = useUIStore((s) => s.focus)
   const setFocus = useUIStore((s) => s.setFocus)
   const [helpNote, showHelpNote] = useCardNote()
@@ -419,6 +430,7 @@ export function TribeCard({ world, onAnswer, onTool, onRename, onTeach }: Props)
         {gens && ` · ${generationLine(gens)}`}
         {crime && ` · ${crime}`}
       </div>
+      <TribeGifts key={`gifts:${status.id}`} world={world} lineage={status.id} onGift={onGift} />
       {market && market.workers > 0 && (
         <div className="tribe-card-sub">
           {t('model.territory.jobSearch')} {formatNumber(market.seeking)}/{formatNumber(market.workers)}
@@ -519,6 +531,21 @@ export function TribeCard({ world, onAnswer, onTool, onRename, onTeach }: Props)
           {t('panels.tribe.lore.shuns', { craft: t(shuns) })}
         </div>
       )}
+      {!!lore?.beliefs?.length && (
+        <div className="tribe-card-ways" title={t('panels.tribe.lore.beliefs.title')}>
+          <div className="tribe-card-ways-head">{t('panels.tribe.lore.beliefs.head')}</div>
+          <ul>
+            {lore.beliefs.map((b) => (
+              <li key={`${b.when}-${b.do}-${b.good}`}>
+                {t('panels.tribe.lore.beliefs.line', {
+                  belief: insightLine(b),
+                  percent: formatNumber(b.share),
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {ways && (
         <div className="tribe-card-ways" title={t('panels.tribe.lore.ways.title')}>
           {ways.readily.length > 0 && (
@@ -577,6 +604,7 @@ export function TribeCard({ world, onAnswer, onTool, onRename, onTeach }: Props)
             <span>{t('panels.tribe.nextAge', { era: status.nextAge.era })}</span>
             <NextAgeActions
               canTeach={status.nextAge.missing.length > 0}
+              teachCost={world.faith?.costs?.teach ?? 0}
               onInspire={() => lookAtTribe('inspire')}
               onTeach={() => onTeach(status.id)}
             />

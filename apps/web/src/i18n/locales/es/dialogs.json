@@ -517,7 +517,8 @@
       "skill": "habilidad",
       "specialty": "especialidad",
       "trauma": "trauma",
-      "witnessed": "presenciado"
+      "witnessed": "presenciado",
+      "insight": "revelación"
     }
   },
   "conversations": {
@@ -852,6 +853,9 @@
     "title": "¿Empezar un mundo nuevo?",
     "body": "Este mundo silencioso se guarda en las copias de recuperación.",
     "confirm": "empezar nuevo"
+  },
+  "sameLand": {
+    "title": "¿Empezar de nuevo en esta tierra?"
   },
   "worldNotice": {
     "crashedTitle": "El mundo se detuvo",

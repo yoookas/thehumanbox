@@ -554,7 +554,8 @@ pub(super) fn water_near(grid: &WorldGrid, cx: i32, cy: i32) -> bool {
 
 pub(super) fn drain_and_eat(o: &mut Organism, water_near: bool, climate: &Climate, shelter: f32) {
     let hydration_mult = if water_near { 0.5 } else { 1.0 };
-    o.energy = (o.energy - 0.0022 * drain_mult(shelter) * climate.heat_tire * climate.hunger).max(0.0);
+    let food = 0.0022 * drain_mult(shelter) * climate.heat_tire * climate.hunger * o.boons.hunger();
+    o.energy = (o.energy - food).max(0.0);
     o.hydration = (o.hydration - 0.0014 * hydration_mult * climate.heat_thirst).max(0.0);
     let (used_food_reserve, _) = use_needed_reserves(o, climate.tick);
     if used_food_reserve {
@@ -566,7 +567,13 @@ pub(super) fn drain_and_eat(o: &mut Organism, water_near: bool, climate: &Climat
 /// neither calories nor protection against heat or dehydration.
 fn thermal_stress(o: &Organism, temp: f32) -> f32 {
     if temp < 10.0 {
-        let cold = (10.0 - temp) / 40.0;
+        // The frost-born feel it less.
+        let hardy = if o.attributes.contains("frost-born") {
+            0.7
+        } else {
+            1.0
+        };
+        let cold = (10.0 - temp) / 40.0 * hardy;
         if o.water_ticks == 0 && o.has_tool(crate::sim::actions::crafting::clothing::COAT) {
             cold * 0.65
         } else {
@@ -631,7 +638,7 @@ pub(super) fn weather_and_sickness(
         } else {
             0.997
         };
-        o.sickness.fade(med_mult);
+        o.sickness.fade(med_mult * o.boons.mending());
     }
 }
 

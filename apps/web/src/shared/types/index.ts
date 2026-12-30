@@ -263,8 +263,12 @@ interface ArtworkInfo {
 interface OutbreakInfo {
   kind: string
   started?: number
-  infected?: number
-  lineage_id?: string
+  /** Where it broke out, in tiles. */
+  x?: number
+  y?: number
+  /** People who have caught it, and died of it, so far. */
+  affected?: number
+  deaths?: number
 }
 
 export interface FarmInfo {
@@ -468,6 +472,12 @@ export interface OrgDetail extends OrganismState {
   lessons?: string[]
   /** Parents and grandparents, with their words for common things (see the sim's `family_words`). */
   family_words?: FamilyWords[]
+  /** Family of theirs who were killed, and by whom. They may still avenge them. */
+  /** What they have worked out, been shown or slept on, surest first. */
+  insights?: Insight[]
+  /** Diseases they have had and cannot catch again for now. */
+  immune_to?: string[]
+  mourns?: { dead: string; lineage_id: string; killer?: string; tick: number }[]
 }
 
 /** A parent or grandparent of a person, and the words they knew for common things. */
@@ -623,7 +633,42 @@ export interface PrayerInfo {
   expires: number
 }
 
+/** A disaster on its way, where it will strike (radius 0: everywhere) and when. */
+export interface OmenInfo {
+  kind: 'drought' | 'sickness' | 'earthquake' | 'meteor'
+  x: number
+  y: number
+  radius: number
+  since: number
+  at: number
+}
+
+export type GiftName =
+  | 'healers'
+  | 'big_families'
+  | 'hardy'
+  | 'lore_keepers'
+  | 'seafarers'
+  | 'farmers'
+  | 'hunters'
+  | 'builders'
+  | 'feared'
+  | 'peacemakers'
+  | 'traders'
+  | 'devout'
+
+/** Three gifts a tribe that entered a new age may be given one of. */
+export interface GiftOffer {
+  lineage_id: string
+  age: string
+  options: GiftName[]
+  made: number
+  expires: number
+}
+
 export interface FaithInfo {
+  /** What each miracle costs the tribe it is worked on, by command. */
+  costs?: Record<string, number>
   encounters?: Record<string, [number, 'answered' | 'gift' | 'harm' | 'forsaken' | 'revived'][]>
 
   by_lineage: Record<string, number>
@@ -648,6 +693,8 @@ export interface SimEvent {
     | 'season'
     | 'drought'
     | 'outbreak'
+    | 'omen'
+    | 'earthquake'
     | 'build'
     | 'weather'
     | 'era'
@@ -715,6 +762,8 @@ export interface WorldHistory {
   deaths_by_year?: number[]
   /** The average tribe wealth gap (Gini) sampled at the start of each year. */
   wealth_gap_by_year?: number[]
+  /** Everyone who ever died of old age, also those no longer sent. Ages in ticks. */
+  long_lives?: { deaths: number; total_age: number; longest: number; name: string; lineage_id: string }
   deaths_old_age: number
   deaths_starvation: number
   deaths_dehydration: number
@@ -813,6 +862,22 @@ export interface CustomWay {
   do: string
 }
 
+/** Something a person has come to know (sim `organism/insight.rs`). */
+export interface Insight {
+  /** A need (`hungry`), or the hour, weather or season of work (`morning`, `rain`, `scarcity`). */
+  when: string
+  /** The kind of thing done, or the skill of the work. */
+  do: string
+  good: boolean
+  how: 'tried' | 'watched' | 'taught' | 'slept'
+  /** Whoever they learned it from. */
+  from?: string
+  tick: number
+}
+
+/** A belief about work shared in a tribe, and the percentage of its people who hold it. */
+export type TribeBelief = Pick<Insight, 'when' | 'do' | 'good'> & { share: number }
+
 export interface CustomWays {
   readily: CustomWay[]
   avoided: CustomWay[]
@@ -827,6 +892,9 @@ export interface GoalStatus {
   progress: number
   target: number
   done: boolean
+  /** The closest the world ever came, and what would have been enough. */
+  best?: number
+  best_target?: number
 }
 
 export interface WorldState {
@@ -888,6 +956,8 @@ export interface WorldState {
       shuns?: string
       /** A few of the ways the tribe meets the world most readily, and the ones it has learned to avoid. */
       ways?: CustomWays
+      /** When work goes well here, by what its people have found out, the most shared first. */
+      beliefs?: TribeBelief[]
     }
   >
   /** Each tribe's own history, oldest first, dead tribes included (sim `tribe_chronicle.rs`). Sent with the cold frames. */
@@ -929,6 +999,10 @@ export interface WorldState {
   /** Autumn's forecast that the coming winter will be hard. */
   hard_winter_ahead?: boolean
   faith?: FaithInfo
+  /** Disasters that have shown their sign and not struck yet. */
+  omens?: OmenInfo[]
+  /** The gods' gifts: tribes waiting for a choice, and what each tribe holds. */
+  gifts?: { offers: GiftOffer[]; held: Record<string, GiftName[]> }
   /** Each tribe's dead of the last few seasons, by cause. */
   tribe_losses?: Record<string, Record<string, number>>
   /** The gods' wards over the land. */
@@ -937,6 +1011,10 @@ export interface WorldState {
   fallout?: FalloutInfo[]
   /** Smoke from industry. */
   smog?: SmogInfo[]
+  /** Water that sickens who drinks it, as [x, y, percent] in tiles. */
+  foul_water?: [number, number, number][]
+  /** How much industry has warmed the world, in hundredths of a degree. */
+  warming?: number
   /** Volcano cones as [x, y, radius] in tiles: world generation's, then those raised with the god tool. */
   volcanoes?: [number, number, number][]
   /** Tribes on the brink, and what is killing them. */
@@ -1035,16 +1113,18 @@ interface LineageEraProgress {
   ready: boolean
 }
 
+/** What a building is for, in the lower-case names the simulation sends (`BuildingFunction::label`). */
 type BuildingFunction =
-  | 'Housing'
-  | 'Education'
-  | 'Industry'
-  | 'Healthcare'
-  | 'Worship'
-  | 'Military'
-  | 'Civic'
-  | 'Commerce'
-  | 'Infrastructure'
+  | 'housing'
+  | 'education'
+  | 'worship'
+  | 'trade'
+  | 'industry'
+  | 'healthcare'
+  | 'military'
+  | 'civic'
+  | 'infrastructure'
+  | 'recreation'
 
 export interface Building {
   supper_closed?: boolean

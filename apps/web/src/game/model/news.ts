@@ -10,6 +10,8 @@ const NEWS_EVENT_TYPES = new Set([
   'answered',
   'forsaken',
   'outbreak',
+  'omen',
+  'earthquake',
   'building_ruined',
   'meteor',
   'era',
@@ -28,6 +30,7 @@ const NEWS_EVENT_TYPES = new Set([
   'theft',
   'murder',
   'trade_route',
+  'insight',
 ])
 
 export function isNewsEvent(e: { type: string; news?: boolean }): boolean {
