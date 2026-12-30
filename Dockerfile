@@ -14,16 +14,16 @@ COPY crates ./crates
 COPY apps/server ./apps/server
 COPY scripts ./scripts
 RUN mkdir -p apps/web/src/wasm
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/root/.cache/.wasm-pack \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=wasm-cargo-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=wasm-pack-cache,target=/root/.cache/.wasm-pack \
+    --mount=type=cache,id=wasm-target,target=/src/target \
     scripts/build-wasm.sh
 RUN rustup toolchain install nightly-2025-11-15 --profile minimal -c rust-src -t wasm32-unknown-unknown
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/root/.cache/.wasm-pack \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=wasm-cargo-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=wasm-pack-cache,target=/root/.cache/.wasm-pack \
+    --mount=type=cache,id=wasm-target,target=/src/target \
     scripts/build-wasm-threads.sh
 
 # Build the native simulation server.
@@ -35,9 +35,9 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY apps/server ./apps/server
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=server-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=server-cargo-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=server-target,target=/src/target \
     cargo build --release --locked --bin simulation-rs \
     && mkdir -p /out \
     && cp /src/target/release/simulation-rs /out/simulation-rs
