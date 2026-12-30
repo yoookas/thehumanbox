@@ -50,6 +50,10 @@ describe('sandbox command permission', () => {
     expect(canSendSandboxCommand('native', false, false)).toBe(false)
     expect(canSendSandboxCommand('native', true, false)).toBe(false)
   })
+
+  it('allows commands in a browser signed in to its own remote backend', () => {
+    expect(canSendSandboxCommand('native', false, false, true)).toBe(true)
+  })
 })
 
 describe('sandbox map controls', () => {

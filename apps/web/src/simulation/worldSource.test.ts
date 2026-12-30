@@ -66,6 +66,12 @@ describe('resolveWorldSource', () => {
     expect(resolveWorldSource('native', false)).toBe('wasm')
     expect(resolveWorldSource('wasm', true)).toBe('native')
   })
+
+  it('uses the native path for a browser when a remote backend is configured', () => {
+    expect(resolveWorldSource(null, false, true)).toBe('native')
+    expect(resolveWorldSource('wasm', false, true)).toBe('native')
+    expect(resolveWorldSource('wasm', true, true)).toBe('native')
+  })
 })
 
 describe('setOwnWorldSeed', () => {

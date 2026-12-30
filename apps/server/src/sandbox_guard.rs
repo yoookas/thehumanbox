@@ -5,6 +5,7 @@
 //! their world. Browsers always attach `Origin` to such a request, so:
 //! - no `Origin` (the desktop app's main process, curl) passes: not a browser, and loopback-only;
 //! - an allow-listed web origin (the hosted site, the dev servers) passes;
+//! - a same-origin request (the page was served by this server) passes;
 //! - `Origin: null` (the desktop renderer loads from `file://`, but so does any sandboxed iframe or
 //!   `data:` page) passes only with the per-launch `x-thb-token` the desktop app hands the sim and its
 //!   renderer;
@@ -35,7 +36,12 @@ impl SandboxGuard {
         }
     }
 
-    fn permits(&self, origin: Option<&HeaderValue>, provided: Option<&HeaderValue>) -> bool {
+    fn permits(
+        &self,
+        origin: Option<&HeaderValue>,
+        host: Option<&HeaderValue>,
+        provided: Option<&HeaderValue>,
+    ) -> bool {
         let Some(origin) = origin else {
             return true;
         };
@@ -44,6 +50,16 @@ impl SandboxGuard {
                 (Some(token), Some(provided)) => constant_time_eq(token.as_bytes(), provided.as_bytes()),
                 _ => false,
             };
+        }
+        // A page served by this server talks to its own origin; behind a reverse proxy the
+        // browser's Origin authority equals the Host header. This keeps a self-hosted
+        // single-container deployment working without an origin allow-list entry.
+        if let (Ok(origin), Some(Ok(host))) = (origin.to_str(), host.map(HeaderValue::to_str)) {
+            if let Some((_, authority)) = origin.split_once("://") {
+                if authority.eq_ignore_ascii_case(host) {
+                    return true;
+                }
+            }
         }
         self.allowed.iter().any(|allowed| allowed == origin)
     }
@@ -62,6 +78,7 @@ pub(super) async fn sandbox_guard(
     if read_only
         || guard.permits(
             request.headers().get(axum::http::header::ORIGIN),
+            request.headers().get(axum::http::header::HOST),
             request.headers().get(TOKEN_HEADER),
         )
     {
@@ -154,6 +171,31 @@ mod tests {
         );
         assert_eq!(
             status(app(None), Method::POST, "/runtime", &hostile).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    #[tokio::test]
+    async fn a_page_served_by_this_server_may_command_it() {
+        assert_eq!(
+            status(
+                app(None),
+                Method::POST,
+                "/command",
+                &[("origin", "http://localhost:8080"), ("host", "localhost:8080")],
+            )
+            .await,
+            StatusCode::OK
+        );
+        // A different host is still a cross-site request.
+        assert_eq!(
+            status(
+                app(None),
+                Method::POST,
+                "/command",
+                &[("origin", "http://localhost:8080"), ("host", "evil.example")],
+            )
+            .await,
             StatusCode::FORBIDDEN
         );
     }

@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import { showNotice } from '../shared/confirm'
 import { forgetSavedCameraForReload } from '../game/model/saved-camera'
 import { openEmptyWorldTab } from '../shared/empty-world'
+import { THB_REMOTE } from '../shared/config'
 import type { ImportSwitchFailure } from './worldImport'
 import type { SavedWorld } from './wasmDb'
 
@@ -74,10 +75,16 @@ function restoreLocalWorldRequestSnapshot(snapshot: LocalWorldRequestSnapshot): 
   }
 }
 
-export function resolveWorldSource(stored: string | null, desktop: boolean): WorldSource {
+export function resolveWorldSource(
+  stored: string | null,
+  desktop: boolean,
+  remote = THB_REMOTE,
+): WorldSource {
   void stored
-  // Electron talks only to its bundled native simulation. A standalone
-  // browser always runs the simulation worker and ignores legacy preferences.
+  // Electron talks to its bundled native simulation; a standalone browser runs
+  // the simulation worker in WebAssembly unless a remote backend is configured
+  // (`VITE_THB_API` or `?api=`), in which case it uses the same native path.
+  if (remote) return 'native'
   return desktop ? 'native' : 'wasm'
 }
 

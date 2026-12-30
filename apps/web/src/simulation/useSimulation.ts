@@ -1,7 +1,7 @@
 import { readCapacity, capacityEvent } from './capacity'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorldState, GridState, OrganismState, AnimalState, OrgDetail, OrgLife } from '../shared/types'
-import { WS_BASE, API_BASE, IS_LOCAL_SERVER, sandboxHeaders } from '../shared/config'
+import { WS_BASE, API_BASE, IS_LOCAL_SERVER, THB_REMOTE, sandboxHeaders } from '../shared/config'
 import { FAILED_OUTCOME, parseCommandOutcome, type CommandOutcome } from './command-outcome'
 import { useWorldStore } from '../state/worldStore'
 import { useUIStore } from '../state/store'
@@ -118,7 +118,7 @@ export function useSimulation(source: WorldSource = 'native'): {
     source === 'wasm' ? { phase: 'loading' } : { phase: 'inactive' },
   )
   const effectiveSource = source
-  const sandboxAvailable = canSendSandboxCommand(effectiveSource, isDesktop(), IS_LOCAL_SERVER)
+  const sandboxAvailable = canSendSandboxCommand(effectiveSource, isDesktop(), IS_LOCAL_SERVER, THB_REMOTE)
   const wsRef = useRef<WebSocket | null>(null)
   const wasmWorkerRef = useRef<Worker | null>(null)
   const runtimeControlQueueRef = useRef<Promise<void>>(Promise.resolve())
@@ -780,7 +780,7 @@ export function useSimulation(source: WorldSource = 'native'): {
     // The native server sends binary frames: fetch their decoder now, ahead of the first one.
     void loadBinaryFrameDecoder().catch(() => undefined)
     const runtimeHydrationAbort = new AbortController()
-    if (isDesktop()) {
+    if (isDesktop() || THB_REMOTE) {
       const hydrateRuntimeState = async (): Promise<void> => {
         const request = () =>
           fetchRuntimeControlState(`${API_BASE}/runtime`, {
@@ -868,7 +868,7 @@ export function useSimulation(source: WorldSource = 'native'): {
       ws.onopen = () => {
         if (destroyed) return
         setConnected(true)
-        if (isDesktop()) void runtimeHydrationRef.current()
+        if (isDesktop() || THB_REMOTE) void runtimeHydrationRef.current()
         if (healthyTimer !== null) clearTimeout(healthyTimer)
         healthyTimer = setTimeout(() => {
           healthyTimer = null
@@ -1198,7 +1198,7 @@ export function useSimulation(source: WorldSource = 'native'): {
 
   const controlDesktopRuntime = useCallback(
     async (control: RuntimeControl, mult?: number): Promise<RuntimeControlResult> => {
-      if (!isDesktop()) return { ok: false }
+      if (!isDesktop() && !THB_REMOTE) return { ok: false }
       return fetchRuntimeControlState(`${API_BASE}/runtime`, {
         method: 'POST',
         headers: sandboxHeaders({ 'content-type': 'application/json' }),
@@ -1223,7 +1223,7 @@ export function useSimulation(source: WorldSource = 'native'): {
           } else {
             result = { ok: false }
           }
-        } else if (isDesktop()) {
+        } else if (isDesktop() || THB_REMOTE) {
           result = await controlDesktopRuntime(control, mult)
         } else if (control === 'resume') {
           resumeRef.current()
@@ -1256,7 +1256,7 @@ export function useSimulation(source: WorldSource = 'native'): {
     if (wasmWorkerRef.current) {
       return requestFromWasm({ type: localSaveWorkerRequest(localSaveStatus) })
     }
-    if (!isDesktop()) return false
+    if (!isDesktop() && !THB_REMOTE) return false
     const tick = currentWorldRef.current?.tick ?? 0
     setLocalSaveStatus({ phase: 'saving', tick })
     try {

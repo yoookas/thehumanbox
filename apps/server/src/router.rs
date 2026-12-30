@@ -80,5 +80,24 @@ pub(super) fn build_app(state: AppState) -> Router {
         tracing::info!("admin enabled: POST /admin/reset-world (x-admin-token gated)");
     }
 
+    // A single-container deployment can serve the built web client from this
+    // server; the API routes above win, and everything else falls back to the
+    // SPA shell. The desktop and hosted profiles leave THB_WEB_DIR unset.
+    if let Ok(dir) = std::env::var("THB_WEB_DIR") {
+        let dir = dir.trim();
+        if !dir.is_empty() {
+            let index = std::path::Path::new(dir).join("index.html");
+            if index.is_file() {
+                app = app.fallback_service(
+                    tower_http::services::ServeDir::new(dir)
+                        .fallback(tower_http::services::ServeFile::new(index)),
+                );
+                tracing::info!(target: "web", "serving the web client from {}", dir);
+            } else {
+                tracing::warn!(target: "web", "THB_WEB_DIR={} has no index.html; static files disabled", dir);
+            }
+        }
+    }
+
     app.layer(compression).layer(cors).with_state(state)
 }

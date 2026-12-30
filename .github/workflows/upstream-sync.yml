@@ -1,0 +1,139 @@
+name: upstream-sync
+
+on:
+  schedule:
+    # Once a day, off the hour.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Merge upstream main and open a PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      UPSTREAM: https://github.com/1homsi/thehumanbox.git
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Skip when a sync PR is already open
+        id: open_pr
+        run: |
+          set -euo pipefail
+          prs=$(gh pr list --state open --json headRefName --jq '.[].headRefName')
+          open=$(printf '%s\n' "$prs" | grep -c '^sync/upstream-' || true)
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch upstream
+        if: steps.open_pr.outputs.open == '0'
+        run: |
+          git remote add upstream "$UPSTREAM"
+          git fetch upstream main
+          echo "new_commits=$(git rev-list --count HEAD..upstream/main)" >> "$GITHUB_OUTPUT"
+        id: fetch
+
+      - name: Nothing to do
+        if: steps.open_pr.outputs.open != '0' || steps.fetch.outputs.new_commits == '0'
+        run: |
+          if [ "${{ steps.open_pr.outputs.open }}" != "0" ]; then
+            echo "a sync PR is already open; merge or close it first"
+          else
+            echo "upstream has no new commits"
+          fi
+
+      - name: Merge upstream into a sync branch
+        if: steps.open_pr.outputs.open == '0' && steps.fetch.outputs.new_commits != '0'
+        id: merge
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="sync/upstream-$(date -u +%Y%m%d)-${GITHUB_RUN_ID}"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          git checkout -b "$branch"
+          if git merge --no-edit upstream/main; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > /tmp/conflicts.txt || true
+            git merge --abort || true
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report a merge conflict
+        if: steps.merge.outputs.conflict == 'true'
+        run: |
+          {
+            echo "Automatic sync of \`1homsi/thehumanbox@main\` stopped because of a merge conflict."
+            echo
+            echo "Conflicting files:"
+            echo
+            echo '```'
+            cat /tmp/conflicts.txt
+            echo '```'
+            echo
+            echo "Resolve it locally, or close this issue and re-run the workflow after fixing the patch."
+          } > /tmp/issue.md
+          existing=$(gh issue list --state open --search 'Upstream sync conflict in:title' --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/issue.md
+          else
+            gh issue create --title "Upstream sync conflict" --body-file /tmp/issue.md
+          fi
+
+      - uses: pnpm/action-setup@v6
+        if: steps.merge.outputs.conflict == 'false'
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        if: steps.merge.outputs.conflict == 'false'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Install client dependencies
+        if: steps.merge.outputs.conflict == 'false'
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck client
+        if: steps.merge.outputs.conflict == 'false'
+        working-directory: apps/web
+        run: pnpm exec tsc -b --noEmit
+
+      - name: Client tests
+        if: steps.merge.outputs.conflict == 'false'
+        working-directory: apps/web
+        run: pnpm exec vitest run
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.merge.outputs.conflict == 'false'
+
+      - name: Check the Rust workspace
+        if: steps.merge.outputs.conflict == 'false'
+        run: cargo check --locked --workspace
+
+      - name: Open the sync PR
+        if: steps.merge.outputs.conflict == 'false'
+        run: |
+          set -eu
+          branch="${{ steps.merge.outputs.branch }}"
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore: sync upstream main ($(date -u +%Y-%m-%d))" \
+            --body "Automated merge of \`1homsi/thehumanbox@main\`. The sync workflow ran tsc, vitest and cargo check before opening this PR."

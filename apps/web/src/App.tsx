@@ -92,7 +92,7 @@ import {
 import { rememberTool } from './ui/toolbar/recent-tools'
 import { useWorldStore } from './state/worldStore'
 import { nearestLivingPerson } from './simulation/nearestPerson'
-import { IS_LOCAL_SERVER } from './shared/config'
+import { IS_LOCAL_SERVER, THB_REMOTE } from './shared/config'
 import { isDesktopStartupPending } from './shared/desktopStartup'
 import { getDesktop, type SimMode } from './shared/desktop'
 import { pickNewHeadline } from './shared/desktopHeadlines'
@@ -319,7 +319,7 @@ function LiveApp() {
   const openToolSearch = useCallback(() => setToolSearchOpen(true), [])
   const closeToolSearch = useCallback(() => setToolSearchOpen(false), [])
   const worldSave: WorldSave | undefined =
-    world && (isLocalWebWorld || (desktop && desktopMode === 'local'))
+    world && (isLocalWebWorld || (desktop && desktopMode === 'local') || THB_REMOTE)
       ? {
           onSave: () => saveWorld(saveLocalWorld, saveFromKey.current ? 'key' : 'menu'),
           busy:

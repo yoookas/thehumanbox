@@ -141,8 +141,9 @@ export function canSendSandboxCommand(
   source: 'native' | 'wasm',
   desktop: boolean,
   localServer: boolean,
+  remote = false,
 ): boolean {
-  return source === 'wasm' || (desktop && localServer)
+  return source === 'wasm' || (desktop && localServer) || (source === 'native' && remote)
 }
 
 export type TimeControl = { control: 'pause' | 'resume' | 'speed'; mult?: number }
