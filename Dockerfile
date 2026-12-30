@@ -38,7 +38,9 @@ COPY apps/server ./apps/server
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked --bin simulation-rs
+    cargo build --release --locked --bin simulation-rs \
+    && mkdir -p /out \
+    && cp /src/target/release/simulation-rs /out/simulation-rs
 
 # Build the web client. The image serves the page and the simulation API from
 # one origin, so the client uses the native backend without a CORS setup.
@@ -59,7 +61,7 @@ FROM debian:bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 tini \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=server /src/target/release/simulation-rs /usr/local/bin/simulation-rs
+COPY --from=server /out/simulation-rs /usr/local/bin/simulation-rs
 COPY --from=web /src/apps/web/dist /usr/share/thehumanbox/web
 
 ENV THB_PROFILE=local \
