@@ -12,6 +12,7 @@ pub mod farming;
 pub mod health;
 pub mod knowledge;
 pub mod nature;
+pub mod omens;
 pub mod pace;
 pub mod par;
 pub mod people;
@@ -27,6 +28,7 @@ pub mod utils;
 pub mod war;
 pub mod wildlife;
 pub mod wire;
+pub mod world_ways;
 
 // Storage keeps its old paths (sim::persistence, sim::serialize).
 pub use storage::{persistence, serialize};

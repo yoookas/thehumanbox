@@ -83,6 +83,17 @@ impl Site for Building {
             _ => SiteKind::Other,
         }
     }
+    fn makes_power(&self) -> bool {
+        matches!(
+            self.kind,
+            BuildingKind::PowerPlant
+                | BuildingKind::FusionPlant
+                | BuildingKind::WindFarm
+                | BuildingKind::SolarArray
+                | BuildingKind::WindTurbine
+                | BuildingKind::SolarPanel
+        )
+    }
     fn owner(&self) -> Option<&str> {
         self.owner_lineage.as_deref()
     }
@@ -105,6 +116,9 @@ impl Support for Government {
     }
 }
 impl Learner for Organism {
+    fn studious(&self) -> f32 {
+        self.boons.learning()
+    }
     fn learning(&self) -> &Learning {
         &self.knowledge
     }
