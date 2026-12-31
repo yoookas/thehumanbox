@@ -15,19 +15,27 @@ docker run -d --name thehumanbox -p 8000:8000 -v thehumanbox-data:/data thehuman
 Or pull the published image, tagged with the upstream release version:
 
 ```sh
-docker pull ghcr.io/<owner>/<repo>:0.11.31
+docker pull ghcr.io/<owner>/<repo>:0.11.31   # linux/amd64 and linux/arm64
 docker run -d --name thehumanbox -p 8000:8000 -v thehumanbox-data:/data \
   ghcr.io/<owner>/<repo>:0.11.31
 ```
 
-Each release also carries the same image as a compressed tarball, named with
-its architecture: `thehumanbox-image-<version>-<arch>.tar.gz` (for example
-`thehumanbox-image-0.11.31-amd64.tar.gz`) on the GitHub release for
+The pushed tags are multi-architecture (`linux/amd64`, `linux/arm64`); Docker
+picks the right one for the host. The architecture-specific tags
+`<version>-amd64` and `<version>-arm64` are also published.
+
+Each release also carries the image as one compressed tarball per
+architecture, `thehumanbox-image-<version>-<arch>.tar.gz` (for example
+`thehumanbox-image-0.11.31-amd64.tar.gz` and
+`thehumanbox-image-0.11.31-arm64.tar.gz`) on the GitHub release for
 `v<version>`. Load it without a registry:
 
 ```sh
 gunzip -c thehumanbox-image-0.11.31-amd64.tar.gz | docker load
 ```
+
+The tarball loads as `ghcr.io/<owner>/<repo>:<version>-<arch>`; the two
+architectures keep separate names, so both can be loaded on one machine.
 
 Open <http://localhost:8000>. The world is stored in the `/data` volume. There
 is no web server in the image: put your own reverse proxy in front of port
@@ -53,11 +61,13 @@ proxy if the browser will connect over HTTPS.
   conflicts, it opens an issue listing the conflicting files and leaves the
   branch untouched. If a sync pull request is already open, it skips the run.
 - `docker-image.yml` runs on pushes to `main` (and on `workflow_dispatch`). It
-  builds the image and pushes it to
-  `ghcr.io/<owner>/<repo>:latest` (plus the branch, commit and app version
-  tags, e.g. `0.11.31`). On `main` it also saves the image as
-  `thehumanbox-image-<version>-<arch>.tar.gz` and attaches it to the
-  `v<version>` GitHub release, creating that release if it does not exist yet.
+  builds one image per architecture on a native runner (`ubuntu-24.04` for
+  amd64, `ubuntu-24.04-arm` for arm64), merges them into a multi-arch manifest
+  list, and pushes `ghcr.io/<owner>/<repo>:latest` (plus the branch, commit
+  and app version tags, e.g. `0.11.31`). On `main` it also saves each
+  architecture as `thehumanbox-image-<version>-<arch>.tar.gz` and attaches
+  them to the `v<version>` GitHub release, creating that release if it does not
+  exist yet.
 
 The repository must allow Actions to create pull requests:
 **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to

@@ -14,10 +14,91 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # One image per architecture, each built natively on its own runner (no
+  # emulation). The manifest job merges them into a multi-arch image.
   build:
-    name: Build and push the image
-    runs-on: ubuntu-24.04
+    name: Build ${{ matrix.arch }} image
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image name
+        id: image
+        run: echo "name=ghcr.io/$(printf '%s' '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Read app version
+        id: app_version
+        run: echo "version=$(node -p "require('./apps/web/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # Intermediate image: one manifest per architecture, which the merge job
+      # below turns into the multi-arch tag.
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          push: true
+          build-args: VITE_THB_API=same-origin
+          tags: ${{ steps.image.outputs.name }}:sha-${{ github.sha }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.app_version.outputs.version }}
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
+
+      # Pack this architecture's image as a release asset. buildx keeps the
+      # image in its builder cache, so pull the just-pushed single-arch tag
+      # back before saving it.
+      - name: Pack the ${{ matrix.arch }} image
+        if: github.ref == 'refs/heads/main'
+        id: pack
+        run: |
+          set -euo pipefail
+          image="${{ steps.image.outputs.name }}:sha-${{ github.sha }}-${{ matrix.arch }}"
+          rm -rf /tmp/image
+          mkdir -p /tmp/image
+          docker pull "$image"
+          # Load the tarball under a name that says which architecture it is, so
+          # loading both on one machine does not overwrite the other.
+          version_tag="${{ steps.image.outputs.name }}:${{ steps.app_version.outputs.version }}-${{ matrix.arch }}"
+          docker tag "$image" "$version_tag"
+          docker save "$version_tag" | gzip -9 > "/tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}-${{ matrix.arch }}.tar.gz"
+          ls -lh /tmp/image
+
+      - name: Upload the ${{ matrix.arch }} tarball
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-tarball-${{ matrix.arch }}
+          path: /tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}-${{ matrix.arch }}.tar.gz
+          retention-days: 1
+
+  # Merge the per-architecture images into the versioned multi-arch tags, and
+  # attach both tarballs to the version's GitHub release.
+  publish:
+    name: Merge and publish
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -41,56 +122,50 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ steps.image.outputs.name }}
-          labels: |
-            org.opencontainers.image.version=${{ steps.app_version.outputs.version }}
           tags: |
             type=ref,event=branch
             type=sha,format=long
             type=raw,value=${{ steps.app_version.outputs.version }}
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - uses: docker/build-push-action@v6
-        id: build
-        with:
-          context: .
-          push: true
-          build-args: VITE_THB_API=same-origin
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # Publish a runnable copy of the image as a release asset, so it can be
-      # installed without pulling from GHCR. The tag matches the upstream
-      # release (v0.11.31) and the version in the app's package.json.
-      # buildx keeps the image in its builder cache rather than the local
-      # daemon, so pull the just-pushed image back before saving it.
-      - name: Pack the image
-        if: github.ref == 'refs/heads/main'
+      - name: Merge per-arch images into multi-arch tags
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           set -euo pipefail
-          image="${{ steps.image.outputs.name }}:${{ steps.app_version.outputs.version }}"
-          rm -rf /tmp/image
-          mkdir -p /tmp/image
-          docker pull "$image"
-          arch=$(docker image inspect "$image" --format '{{.Architecture}}')
-          echo "arch=$arch" >> "$GITHUB_OUTPUT"
-          docker save "$image" | gzip -9 > "/tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}-$arch.tar.gz"
-          ls -lh /tmp/image
-        id: pack
+          # The per-arch tags exist for this commit only; publish them as
+          # well, then build the manifest list under every release tag.
+          for arch in amd64 arm64; do
+            src="$IMAGE:sha-${GITHUB_SHA}-$arch"
+            docker buildx imagetools create \
+              -t "$IMAGE:${GITHUB_SHA}-$arch" \
+              -t "$IMAGE:${{ steps.app_version.outputs.version }}-$arch" \
+              "$src"
+          done
+          # One manifest list per tag, built from the two per-arch images.
+          for tag in $TAGS; do
+            docker buildx imagetools create \
+              -t "$tag" \
+              "$IMAGE:sha-${GITHUB_SHA}-amd64" \
+              "$IMAGE:sha-${GITHUB_SHA}-arm64"
+          done
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/image
+          pattern: image-tarball-*
+          merge-multiple: true
 
       - name: Publish to the version's release
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.app_version.outputs.version }}
-          ASSET: /tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}-${{ steps.pack.outputs.arch }}.tar.gz
         run: |
           set -euo pipefail
           tag="v$VERSION"
           gh release view "$tag" >/dev/null 2>&1 \
             || gh release create "$tag" --title "v$VERSION" --target "$GITHUB_SHA" --notes "Docker image for The Human Box $VERSION"
-          gh release upload "$tag" "$ASSET" --clobber
-          # The earlier asset had no architecture in its name; remove it so the
-          # release carries one clearly named file per platform.
+          gh release upload "$tag" /tmp/image/thehumanbox-image-"$VERSION"-*.tar.gz --clobber
+          # Remove the earlier architecture-agnostic asset if a previous run left it.
           gh release delete-asset "$tag" "thehumanbox-image-$VERSION.tar.gz" --yes 2>/dev/null || true
