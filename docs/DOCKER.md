@@ -37,7 +37,8 @@ proxy if the browser will connect over HTTPS.
   branch untouched. If a sync pull request is already open, it skips the run.
 - `docker-image.yml` runs on pushes to `main` (and on `workflow_dispatch`). It
   builds the image and pushes it to
-  `ghcr.io/<owner>/<repo>:latest` (plus the branch and commit tags).
+  `ghcr.io/<owner>/<repo>:latest` (plus the branch, commit and app version
+  tags, e.g. `0.11.31`).
 
 The repository must allow Actions to create pull requests:
 **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to
