@@ -20,12 +20,13 @@ docker run -d --name thehumanbox -p 8000:8000 -v thehumanbox-data:/data \
   ghcr.io/<owner>/<repo>:0.11.31
 ```
 
-Each release also carries the same image as a compressed tarball
-(`thehumanbox-image-<version>.tar.gz` on the GitHub release for `v<version>`).
-Load it without a registry:
+Each release also carries the same image as a compressed tarball, named with
+its architecture: `thehumanbox-image-<version>-<arch>.tar.gz` (for example
+`thehumanbox-image-0.11.31-amd64.tar.gz`) on the GitHub release for
+`v<version>`. Load it without a registry:
 
 ```sh
-gunzip -c thehumanbox-image-0.11.31.tar.gz | docker load
+gunzip -c thehumanbox-image-0.11.31-amd64.tar.gz | docker load
 ```
 
 Open <http://localhost:8000>. The world is stored in the `/data` volume. There
@@ -55,8 +56,8 @@ proxy if the browser will connect over HTTPS.
   builds the image and pushes it to
   `ghcr.io/<owner>/<repo>:latest` (plus the branch, commit and app version
   tags, e.g. `0.11.31`). On `main` it also saves the image as
-  `thehumanbox-image-<version>.tar.gz` and attaches it to the `v<version>`
-  GitHub release, creating that release if it does not exist yet.
+  `thehumanbox-image-<version>-<arch>.tar.gz` and attaches it to the
+  `v<version>` GitHub release, creating that release if it does not exist yet.
 
 The repository must allow Actions to create pull requests:
 **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to

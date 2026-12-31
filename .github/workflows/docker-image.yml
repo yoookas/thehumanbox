@@ -73,18 +73,24 @@ jobs:
           rm -rf /tmp/image
           mkdir -p /tmp/image
           docker pull "$image"
-          docker save "$image" | gzip -9 > "/tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}.tar.gz"
+          arch=$(docker image inspect "$image" --format '{{.Architecture}}')
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+          docker save "$image" | gzip -9 > "/tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}-$arch.tar.gz"
           ls -lh /tmp/image
+        id: pack
 
       - name: Publish to the version's release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.app_version.outputs.version }}
-          ASSET: /tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}.tar.gz
+          ASSET: /tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}-${{ steps.pack.outputs.arch }}.tar.gz
         run: |
           set -euo pipefail
           tag="v$VERSION"
           gh release view "$tag" >/dev/null 2>&1 \
             || gh release create "$tag" --title "v$VERSION" --target "$GITHUB_SHA" --notes "Docker image for The Human Box $VERSION"
           gh release upload "$tag" "$ASSET" --clobber
+          # The earlier asset had no architecture in its name; remove it so the
+          # release carries one clearly named file per platform.
+          gh release delete-asset "$tag" "thehumanbox-image-$VERSION.tar.gz" --yes 2>/dev/null || true
