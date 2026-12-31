@@ -1,0 +1,31 @@
+# Persistent single-host deployment for The Human Box.
+#
+#   docker compose pull
+#   docker compose up -d
+#
+# The world lives in the named volume `thb-data`, so recreating the container
+# (for an upgrade, or a `docker compose down`) keeps it. `docker compose down -v`
+# deletes the volume and with it the world.
+services:
+  thehumanbox:
+    image: ${THB_IMAGE:-ghcr.io/yoookas/thehumanbox:0.11.31}
+    restart: unless-stopped
+    # Bind to loopback and put your own TLS reverse proxy on the host in front
+    # of it. Use "8000:8000" instead to expose the port directly.
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - thb-data:/data
+    environment:
+      # local profile: the world is never rolled over or archived on a schedule.
+      THB_PROFILE: local
+      # God tools and time controls are enabled. There is no login, so either
+      # keep the port off the public network or put authentication in front of
+      # it; set "0" to serve the world read-only.
+      THB_SANDBOX: "1"
+    # Docker sends SIGTERM and waits this long. The server writes its final
+    # save and exits; give it time on a large world.
+    stop_grace_period: 60s
+
+volumes:
+  thb-data:

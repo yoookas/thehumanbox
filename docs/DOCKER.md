@@ -53,6 +53,61 @@ off the monthly world rollover), `THB_COMMAND_TOKEN`, and `MAX_POPULATION`.
 The container speaks plain HTTP on port 8000. Terminate TLS in your reverse
 proxy if the browser will connect over HTTPS.
 
+## Persistent deployment
+
+`compose.yaml` runs the image with a named volume and a restart policy:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+- `/data` is the only state. It holds `worlds/_live` (the hash of the active
+  world), `worlds/<hash>/world.save` (the simulation checkpoint) and
+  `worlds/<hash>/world.sqlite` (memories of dead organisms). Mount an empty
+  directory and the next start creates a new world.
+- The server checkpoints every 600 ticks (about 60 s at the default 100 ms
+  tick) and writes a final save on SIGTERM. `docker stop`, `docker compose
+  restart` and `docker compose up -d` after a pull therefore shut down cleanly;
+  `stop_grace_period` is the time Docker allows for that. The compose restart
+  policy starts the process again if it crashes. A hard kill (SIGKILL, power
+  loss, OOM) can lose the ticks since the last checkpoint.
+- A checkpoint is written to a temporary file, fsynced and renamed into place,
+  so a crash never leaves a half-written `world.save`. `world.sqlite` is a
+  SQLite database in WAL mode, though: do not copy it while the server is
+  running if you need a consistent backup.
+- Keep `THB_PROFILE=local` (the image default) for one long-lived world. Other
+  profiles roll the world over and archive it.
+- The app has no login. The compose file binds the port to loopback; keep
+  authentication in the reverse proxy in front of it, or set `THB_SANDBOX=0`
+  for a read-only world.
+
+### Backup
+
+`scripts/backup-world.sh` stops the container, lets the server write its final
+save, archives `/data`, and starts it again:
+
+```sh
+scripts/backup-world.sh /srv/backups/thehumanbox
+```
+
+Keep a copy off the host. To restore, stop the service, put the archived
+`worlds/` directory back at `/data/worlds` in the volume, and start it again.
+
+### Upgrade
+
+The compose file defaults to a version-pinned image. To upgrade: back up, edit
+the tag (or set `THB_IMAGE`), then `docker compose pull && docker compose up -d`.
+The container is recreated with the same volume and the world continues from
+its last save. A release tarball works too: `docker load` it, then set
+`THB_IMAGE` to the loaded `<version>-<arch>` tag.
+
+### Health
+
+`GET /health` returns 200 while the tick loop is alive and 503 when it has
+stopped; the body reports tick age and memory pressure. Probe it through the
+reverse proxy, or with `curl http://127.0.0.1:8000/health` on the host.
+
 ## GitHub workflows
 
 - `upstream-sync.yml` runs daily (and on `workflow_dispatch`). It fetches
