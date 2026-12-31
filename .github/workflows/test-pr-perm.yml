@@ -1,0 +1,15 @@
+name: test-pr-perm
+on: push
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  try:
+    if: github.ref == 'refs/heads/test/pr-perm'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Try creating a PR with GITHUB_TOKEN
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head test/pr-perm --title "perm test" --body "temporary" && echo CREATED || echo FAILED
