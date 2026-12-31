@@ -63,6 +63,8 @@ jobs:
       # Publish a runnable copy of the image as a release asset, so it can be
       # installed without pulling from GHCR. The tag matches the upstream
       # release (v0.11.31) and the version in the app's package.json.
+      # buildx keeps the image in its builder cache rather than the local
+      # daemon, so pull the just-pushed image back before saving it.
       - name: Pack the image
         if: github.ref == 'refs/heads/main'
         run: |
@@ -70,6 +72,7 @@ jobs:
           image="${{ steps.image.outputs.name }}:${{ steps.app_version.outputs.version }}"
           rm -rf /tmp/image
           mkdir -p /tmp/image
+          docker pull "$image"
           docker save "$image" | gzip -9 > "/tmp/image/thehumanbox-image-${{ steps.app_version.outputs.version }}.tar.gz"
           ls -lh /tmp/image
 
